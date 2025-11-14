@@ -1,0 +1,92 @@
+/**
+    Why We Use a Custom Confirmation Modal
+
+    We've implemented a custom Bootstrap confirmation modal (using showConfirmationModal) to replace the native JavaScript functions like confirm() and alert(). This decision is
+    based on two critical reasons:
+
+    1. Technical Reliability (iFrame Restrictions)
+
+    This application is running within an iframe, a common setup for web apps. Native browser dialogs (confirm(), alert()) are often blocked, unreliable, or behave inconsistently
+    in this environment. Using them can sometimes lead to:
+
+    * Failure to appear: The user never sees the prompt.
+
+    * Page lock-up: The entire application or console becomes unresponsive.
+
+    The custom modal is built directly into the HTML and JavaScript, ensuring it always displays and functions reliably without blocking the main browser thread.
+
+    2. User Experience and Theming
+
+    Native browser dialogs:
+
+    * Cannot be styled: They look drastically different across browsers (Chrome, Firefox, Safari) and operating systems.
+
+    * Break consistency: They don't match the clean, unified Bootstrap/Bootswatch theme used throughout the game, resulting in a jarring user experience.
+
+    By using a custom modal, we maintain a consistent visual experience across all user interactions, making the game feel more polished and professional.
+
+    In short: The custom modal provides a reliable, themed, and non-blocking solution for critical user confirmations, which is essential for a good web application experience.
+ */
+
+/** Issue #1
+    4 November 2025
+    Here is a summary of the problems we fixed and the corresponding solutions implemented in the "Reset Functions" section.
+
+    -----
+
+    ## Summary of Modal Focus and Cleanup Solutions
+
+    The core difficulty stemmed from ensuring Bootstrap (which manages the visual modal) and the browser's accessibility features (which manage focus and visibility) completed their
+    cleanup routines in the correct order.
+
+    ### 1\. Problem: Lingering Modal Backdrop and Unclickable Screen
+
+    The Issue: After closing the modal, the entire game screen became unresponsive, requiring a page refresh. This happened because Bootstrap sometimes fails to remove its invisible
+    overlay element, the **modal backdrop** (`.modal-backdrop`), which covers the entire screen and intercepts all mouse clicks.
+
+    The Solution (`FIX 1`): Manual Backdrop Removal
+
+    The `hidden.bs.modal` event listener was updated to manually locate and remove any lingering backdrop elements from the DOM after the modal is visually hidden.
+
+    // Inside modalElement.addEventListener('hidden.bs.modal', ...)
+    const backdrop = document.querySelector('.modal-backdrop');
+    if (backdrop) {
+        backdrop.remove(); // Manually deletes the element that blocks clicks
+    }
+
+    ### 2\. Problem: Focus Not Restored After Modal Closure
+
+    The Issue: Although the screen was clickable again (due to fix \#1), the keyboard focus was lost when the modal disappeared. This is a general accessibility issue, but it also
+    causes screen-reader problems and leaves the user's cursor location ambiguous.
+
+    The Solution (`FIX 2`): Asynchronous Focus Restoration**
+
+    We added logic to restore focus directly to the button that originally opened the modal (`#resetBtn`). Crucially, this was wrapped in a `setTimeout(..., 0)` to ensure it runs
+    after Bootstrap has completely finished its internal closing sequence.
+
+    // Inside modalElement.addEventListener('hidden.bs.modal', ...)
+    // Runs AFTER Bootstrap finishes its cleanup
+    setTimeout(() => {
+        const resetBtn = document.getElementById('resetBtn');
+        if (resetBtn) {
+            resetBtn.focus(); // Restores keyboard focus to the game's Reset button
+        }
+    }, 0);
+
+    ### 3\. Problem: The `aria-hidden` Accessibility Error (The Final Fix)
+
+    The Issue: When clicking either the "Cancel" or "Yes, Reset Game" buttons, the browser sometimes throws an accessibility error: "Blocked aria-hidden on an element because its
+    descendant retained focus." This happens when Bootstrap applies the `aria-hidden="true"` attribute to the closing modal element while the button inside it still technically has focus.
+
+    The Solution (`FIX`): Explicit Focus Blur
+
+    We proactively remove focus from the button *before* instructing the modal to hide (`hideResetModal()`). This ensures the modal is closing with no internal element focused,
+    preventing the accessibility conflict. This was implemented in both `window.confirmReset` and `window.cancelReset`.
+
+    // Applied to both window.confirmReset and window.cancelReset functions
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur(); // Removes focus from the clicked button
+    }
+
+    These steps combine Bootstrap's event handlers with manual DOM and focus management to create a reliable and error-free confirmation flow.
+*/
